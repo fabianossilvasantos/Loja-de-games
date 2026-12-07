@@ -1,0 +1,140 @@
+
+{% extends "loja/base.html" %}
+
+{% block titulo %}
+Carrinho · Loja de Games
+{% endblock %}
+
+{% block conteudo %}
+
+<h1 class="titulo-pagina">Meu carrinho</h1>
+
+{% if itens %}
+
+    <table class="tabela">
+
+        <thead>
+            <tr>
+                <th>Jogo</th>
+                <th>Preço</th>
+                <th>Quantidade</th>
+                <th>Subtotal</th>
+                <th>Ações</th>
+            </tr>
+        </thead>
+
+        <tbody>
+
+            {% for item in itens %}
+
+                <tr>
+
+                    <td>{{ item.jogo.titulo }}</td>
+                    
+                    <td>
+                        R$ {{ item.jogo.preco }}
+                    </td>
+                    
+                    <td>
+                        {% if item.jogo.ativo and item.jogo.estoque > 0 %}
+                    <form method="POST" action="{% url 'web:carrinho_atualizar_item' item.jogo.pk %}" class="qtd">
+                  {% csrf_token %}
+ 
+                        <button type="button" class="qtd-btn qtd-menos" aria-label="Diminuir quantidade"
+                            onclick="this.form.quantidade.stepDown(); this.form.submit()"
+                            {% if item.quantidade <= 1 %}disabled{% endif %}>−</button>
+
+                        <input type="number" name="quantidade" class="qtd-input"
+                            value="{{ item.quantidade }}" min="1" max="{{ item.jogo.estoque }}" required
+                            onchange="if (this.reportValidity()) this.form.submit()">
+
+                        <button type="button" class="qtd-btn qtd-btn-mais" aria-label="Aumentar quantidade"
+                            onclick="this.form.quantidade.stepUp(); this.form.submit()"
+                            {% if item.quantidade >= item.jogo.estoque %}disabled{% endif %}>+</button>
+                    </form>
+                    
+                    {% else %}
+                    
+                    <span class="estoque fora">
+                        Indisponível
+                    </span>
+                    
+                    {% endif %}
+                    </td>
+
+                    <td>
+                        R$ {{ item.subtotal }}
+                    </td>
+
+                    <td>
+
+                        <form
+                            method="POST"
+                            action="{% url 'web:carrinho_remover_item' item.jogo.pk %}"
+                        >
+                            {% csrf_token %}
+
+                            <button type="submit" class="btn-link">
+                                Remover
+                            </button>
+
+                        </form>
+
+                    </td>
+
+                </tr>
+
+            {% endfor %}
+
+        </tbody>
+
+        <tfoot>
+            <tr>
+                <td colspan="3" class="num">
+                    <strong>Total</strong>
+                </td>
+
+                <td colspan="2">
+                    <strong>R$ {{ total }}</strong>
+                </td>
+            </tr>
+        </tfoot>
+
+    </table>
+
+    <div class="acoes">
+
+        <a href="{% url 'web:jogo_list' %}" class="btn">
+            Continuar comprando
+        </a>
+
+        {% if carrinho_valido %}
+
+            <a href="{% url 'web:finalizar_compra' %}" class="btn">
+                Finalizar compra
+            </a>
+
+        {% else %}
+
+            <p class="erro">
+                Existem jogos indisponíveis ou com estoque insuficiente.
+                Remova-os ou ajuste as quantidades antes de continuar.
+            </p>
+
+        {% endif %}
+
+    </div>
+
+{% else %}
+
+    <p class="vazio">
+        Seu carrinho está vazio.
+    </p>
+
+    <a href="{% url 'web:jogo_list' %}" class="btn">
+        Ver catálogo
+    </a>
+
+{% endif %}
+
+{% endblock %}

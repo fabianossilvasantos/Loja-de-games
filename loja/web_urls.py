@@ -14,22 +14,28 @@ app_name = "web"
 
 urlpatterns = [
     path("", web_views.jogo_list, name="jogo_list"),
-    path("jogos/<int:pk>/", web_views.jogo_detail, name="jogo_detail"),
-    path("pedidos/", web_views.pedido_list, name="pedido_list"),
-    path("pedidos/<int:pk>/", web_views.pedido_detail, name="pedido_detail"),
-    path(
-        "pedidos/<int:pk>/mudar-status/",
-        web_views.pedido_mudar_status,
-        name="pedido_mudar_status",
-    ),
 
-    # Login/logout de SESSAO (nao JWT). O Django ja traz as views prontas;
-    # so apontamos qual template o login deve usar. O logout, no Django 6, so
-    # aceita POST - por isso no menu ele e um formulario, nao um link.
-    path(
-        "login/",
-        auth_views.LoginView.as_view(template_name="loja/login.html"),
-        name="login",
-    ),
+    path( "jogos/<int:pk>/", web_views.jogo_detail, name="jogo_detail"),
+
+    path("jogos/<int:pk>/adicionar-ao-carrinho/", web_views.jogo_adicionar_ao_carrinho, name="jogo_adicionar_ao_carrinho"),
+
+    path("carrinho/", web_views.carrinho, name="carrinho"),
+
+    path("carrinho/atualizar/<int:pk>/", web_views.carrinho_atualizar_item, name="carrinho_atualizar_item"),
+
+    path("carrinho/remover/<int:pk>/", web_views.carrinho_remover_item,name="carrinho_remover_item"),
+
+    path("carrinho/finalizar/", web_views.finalizar_compra, name="finalizar_compra"),
+
+    path("pedidos/", web_views.pedido_list, name="pedido_list"),
+
+    path("pedidos/<int:pk>/", web_views.pedido_detail, name="pedido_detail"),
+
+    path("pedidos/<int:pk>/mudar-status/", web_views.pedido_mudar_status, name="pedido_mudar_status"),
+
+    path("login/", auth_views.LoginView.as_view(template_name="loja/login.html"), name="login"),
+
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
+
+    path("cadastro/", web_views.cadastro, name="cadastro"),
 ]

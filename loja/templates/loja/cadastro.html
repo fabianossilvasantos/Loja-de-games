@@ -1,0 +1,35 @@
+{% extends "loja/base.html" %}
+{% block titulo %}Criar conta · Loja de Games{% endblock %}
+
+{% block conteudo %}
+<div class="login-caixa">
+    <h1 class="titulo-pagina">Criar conta</h1>
+    <p class="subtitulo">Cadastre-se para finalizar suas compras.</p>
+
+    <form method="post" class="form">
+        {% csrf_token %}
+
+        <label>Usuário
+            <input type="text" name="username" value="{{ form.username.value|default:'' }}" autocomplete="username"
+                autofocus required>
+        </label>
+        {% for erro in form.username.errors %}<p class="erro">{{ erro }}</p>{% endfor %}
+
+        <label>Senha
+            <input type="password" name="password1" autocomplete="new-password" required>
+        </label>
+        {% for erro in form.password1.errors %}<p class="erro">{{ erro }}</p>{% endfor %}
+
+        <label>Confirmar senha
+            <input type="password" name="password2" autocomplete="new-password" required>
+        </label>
+        {% for erro in form.password2.errors %}<p class="erro">{{ erro }}</p>{% endfor %}
+
+        <button type="submit" class="btn">Criar conta</button>
+    </form>
+
+    <p class="subtitulo">
+        Já tem conta? <a href="{% url 'web:login' %}">Entrar</a>
+    </p>
+</div>
+{% endblock %}
