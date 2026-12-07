@@ -1,0 +1,67 @@
+
+{% extends "loja/base.html" %}
+
+{% block titulo %}
+Confirmar compra · Loja de Games
+{% endblock %}
+
+{% block conteudo %}
+
+<h1 class="titulo-pagina">Confirmar compra</h1>
+
+<p class="subtitulo">
+    Confira os itens antes de confirmar seu pedido.
+</p>
+
+<table class="tabela">
+
+    <thead>
+        <tr>
+            <th>Jogo</th>
+            <th>Quantidade</th>
+            <th>Preço</th>
+            <th>Subtotal</th>
+        </tr>
+    </thead>
+
+    <tbody>
+        {% for item in itens %}
+            <tr>
+                <td>{{ item.jogo.titulo }}</td>
+                <td>{{ item.quantidade }}</td>
+                <td>R$ {{ item.jogo.preco }}</td>
+                <td>R$ {{ item.subtotal }}</td>
+            </tr>
+        {% endfor %}
+    </tbody>
+
+    <tfoot>
+        <tr>
+            <td colspan="3" class="num">
+                <strong>Total</strong>
+            </td>
+            <td>
+                <strong>R$ {{ total }}</strong>
+            </td>
+        </tr>
+    </tfoot>
+
+</table>
+
+<div class="acoes">
+
+    <a href="{% url 'web:carrinho' %}" class="btn">
+        Voltar ao carrinho
+    </a>
+
+    <form method="POST" action="{% url 'web:finalizar_compra' %}">
+        {% csrf_token %}
+
+        <button type="submit" class="btn">
+            Confirmar pedido
+        </button>
+    </form>
+
+</div>
+
+{% endblock %}

@@ -14,8 +14,10 @@ from decimal import Decimal
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
-
-from .models import Jogo, Pedido
+from django.views.decorators.http import require_POST
+from django.db import transaction
+from django.views.decorators.http import require_http_methods
+from .models import ItemPedido, Jogo, Pedido
 
 
 # Transicoes de status permitidas pela interface, a partir de cada status atual.
@@ -31,6 +33,305 @@ TRANSICOES = {
     Pedido.Status.CANCELADO: [],
 }
 
+def obter_carrinho(request):
+    carrinho = request.session.get("carrinho", {})
+
+    if not isinstance(carrinho, dict):
+        carrinho = {}
+
+    carrinho_limpo = {}
+
+    for jogo_id, quantidade in carrinho.items():
+        try:
+            jogo_id = str(int(jogo_id))
+            quantidade = int(quantidade)
+        except (TypeError, ValueError):
+            continue
+
+        if quantidade > 0:
+            carrinho_limpo[jogo_id] = quantidade
+
+    if carrinho_limpo != carrinho:
+        request.session["carrinho"] = carrinho_limpo
+        request.session.modified = True
+
+    return carrinho_limpo
+
+
+@require_POST
+def jogo_adicionar_ao_carrinho(request, pk):
+    jogo = get_object_or_404(Jogo, pk=pk)
+
+    if not jogo.ativo or jogo.estoque <= 0:
+        messages.error(request, "Este jogo não está disponível.")
+        return redirect("web:jogo_detail", pk=pk)
+
+    carrinho = obter_carrinho(request)
+
+    jogo_id = str(jogo.id)
+
+    try:
+        quantidade = int(request.POST.get("quantidade", 1))
+    except (TypeError, ValueError):
+        quantidade = 0
+
+    if quantidade < 1:
+        messages.error(request, "Quantidade inválida.")
+        return redirect("web:jogo_detail", pk=pk)
+
+    quantidade_atual = carrinho.get(jogo_id, 0)
+
+    if quantidade_atual + quantidade > jogo.estoque:
+        messages.error(
+            request,
+            f"Estoque insuficiente. Disponível: "
+            f"{jogo.estoque - quantidade_atual}."
+        )
+        return redirect("web:jogo_detail", pk=pk)
+
+    carrinho[jogo_id] = quantidade_atual + quantidade
+
+    request.session["carrinho"] = carrinho
+    request.session.modified = True
+
+    messages.success(
+        request,
+        f"{jogo.titulo} adicionado ao carrinho!"
+    )
+
+    return redirect("web:carrinho")
+
+def carrinho(request):
+    dados = montar_dados_carrinho(request)
+
+    return render(
+        request,
+        "loja/carrinho.html",
+        dados
+    )
+
+@require_POST
+def carrinho_remover_item(request, pk):
+    carrinho = obter_carrinho(request)
+
+    jogo_id = str(pk)
+
+    if jogo_id in carrinho:
+        del carrinho[jogo_id]
+
+        request.session["carrinho"] = carrinho
+        request.session.modified = True
+
+        messages.success(request, "Jogo removido do carrinho.")
+
+    return redirect("web:carrinho")
+
+@require_POST
+def carrinho_atualizar_item(request, pk):
+    jogo = get_object_or_404(Jogo, pk=pk)
+    carrinho = obter_carrinho(request)
+    jogo_id = str(jogo.id)
+
+    if jogo_id not in carrinho:
+        messages.error(request, "Este jogo não está no carrinho.")
+        return redirect("web:carrinho")
+
+    try:
+        quantidade = int(request.POST.get("quantidade", 0))
+    except (TypeError, ValueError):
+        quantidade = 0
+
+    if quantidade < 1:
+        messages.error(request, "Quantidade inválida.")
+        return redirect("web:carrinho")
+
+    if not jogo.ativo or jogo.estoque <= 0:
+        messages.error(request, f"{jogo.titulo} não está disponível.")
+        return redirect("web:carrinho")
+
+    if quantidade > jogo.estoque:
+        messages.error(
+            request,
+            f"Estoque insuficiente para {jogo.titulo}. Disponível: {jogo.estoque}."
+        )
+        return redirect("web:carrinho")
+
+    carrinho[jogo_id] = quantidade
+    request.session["carrinho"] = carrinho
+    request.session.modified = True
+
+    messages.success(request, f"Quantidade de {jogo.titulo} atualizada.")
+    return redirect("web:carrinho")
+
+def montar_dados_carrinho(request):
+    carrinho = obter_carrinho(request)
+
+    jogos = (
+        Jogo.objects
+        .select_related("desenvolvedora")
+        .filter(pk__in=[int(pk) for pk in carrinho])
+    )
+
+    jogos_por_id = {
+        str(jogo.id): jogo
+        for jogo in jogos
+    }
+
+    itens = []
+    total = Decimal("0.00")
+    disponiveis = True
+
+    for jogo_id, quantidade in carrinho.items():
+
+        jogo = jogos_por_id.get(jogo_id)
+
+        if jogo is None:
+            continue
+
+        subtotal = jogo.preco * quantidade
+
+        item_disponivel = (
+            jogo.ativo and jogo.estoque >= quantidade
+        )
+
+        itens.append({
+            "jogo": jogo,
+            "quantidade": quantidade,
+            "subtotal": subtotal,
+            "disponivel": item_disponivel,
+        })
+
+        total += subtotal
+
+        if not item_disponivel:
+            disponiveis = False
+
+    # Retira da sessão jogos que não existem mais.
+    ids_validos = {
+        str(item["jogo"].id)
+        for item in itens
+    }
+
+    if ids_validos != set(carrinho.keys()):
+        carrinho = {
+            jogo_id: quantidade
+            for jogo_id, quantidade in carrinho.items()
+            if jogo_id in ids_validos
+        }
+
+        request.session["carrinho"] = carrinho
+        request.session.modified = True
+
+    return {
+        "itens": itens,
+        "total": total,
+        "carrinho_valido": bool(itens) and disponiveis,
+    }
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def finalizar_compra(request):
+
+    # GET: mostra a confirmação da compra.
+    if request.method == "GET":
+
+        dados = montar_dados_carrinho(request)
+
+        if not dados["itens"]:
+            messages.warning(request, "Seu carrinho está vazio.")
+            return redirect("web:carrinho")
+
+        if not dados["carrinho_valido"]:
+            messages.error(
+                request,
+                "Existem jogos indisponíveis ou com estoque insuficiente."
+            )
+            return redirect("web:carrinho")
+
+        return render(
+            request,
+            "loja/finalizar_compra.html",
+            dados
+        )
+
+    # POST: confirma e registra a compra.
+    carrinho = obter_carrinho(request)
+
+    if not carrinho:
+        messages.warning(request, "Seu carrinho está vazio.")
+        return redirect("web:carrinho")
+
+    with transaction.atomic():
+
+        ids = [int(pk) for pk in carrinho.keys()]
+
+        jogos = (
+            Jogo.objects
+            .select_for_update()
+            .filter(pk__in=ids)
+            .order_by("pk")
+        )
+
+        jogos_por_id = {
+            str(jogo.id): jogo
+            for jogo in jogos
+        }
+
+        erros = []
+
+        # Verifica novamente o estoque antes de criar o pedido.
+        for jogo_id, quantidade in carrinho.items():
+
+            jogo = jogos_por_id.get(jogo_id)
+
+            if jogo is None:
+                erros.append("Um dos jogos não existe mais.")
+                continue
+
+            if not jogo.ativo:
+                erros.append(f"{jogo.titulo} não está mais disponível.")
+
+            elif quantidade > jogo.estoque:
+                erros.append(
+                    f"Estoque insuficiente para {jogo.titulo}. "
+                    f"Disponível: {jogo.estoque}."
+                )
+
+        if erros:
+            for erro in erros:
+                messages.error(request, erro)
+
+            return redirect("web:carrinho")
+
+        # Cria o pedido para o usuário autenticado.
+        pedido = Pedido.objects.create(
+            cliente=request.user,
+            status=Pedido.Status.AGUARDANDO
+        )
+
+        # Cria os itens vinculados ao pedido.
+        for jogo_id, quantidade in carrinho.items():
+
+            jogo = jogos_por_id[jogo_id]
+
+            ItemPedido.objects.create(
+                pedido=pedido,
+                jogo=jogo,
+                quantidade=quantidade,
+                preco_praticado=jogo.preco
+            )
+
+    # Só limpa o carrinho depois que a transação foi concluída.
+    request.session["carrinho"] = {}
+    request.session.modified = True
+
+    messages.success(
+        request,
+        f"Pedido #{pedido.id} criado com sucesso!"
+    )
+
+    return redirect("web:pedido_detail", pk=pedido.pk)
 
 def jogo_list(request):
     # select_related (FK) + prefetch_related (M2M) trazem desenvolvedora e
@@ -63,6 +364,59 @@ def pedido_list(request):
     )
     return render(request, "loja/pedido_list.html", {"pedidos": pedidos})
 
+@login_required
+@require_POST
+def pedido_adicionar_ao_carrinho(request, pk):
+    pedido = get_object_or_404(
+        Pedido,
+        pk=pk,
+        cliente=request.user
+    )
+
+    carrinho = request.session.get("carrinho", {})
+
+    adicionados = 0
+    ignorados = 0
+
+    for item in pedido.itens.select_related("jogo"):
+        jogo = item.jogo
+        jogo_id = str(jogo.id)
+
+        if not jogo.ativo or jogo.estoque <= 0:
+            ignorados += 1
+            continue
+
+        quantidade_atual = int(carrinho.get(jogo_id, 0))
+        estoque_disponivel = jogo.estoque - quantidade_atual
+
+        if estoque_disponivel <= 0:
+            ignorados += 1
+            continue
+
+        quantidade_adicionar = min(
+            item.quantidade,
+            estoque_disponivel
+        )
+
+        carrinho[jogo_id] = quantidade_atual + quantidade_adicionar
+        adicionados += 1
+
+    request.session["carrinho"] = carrinho
+    request.session.modified = True
+
+    if adicionados:
+        messages.success(
+            request,
+            "Itens do pedido adicionados ao carrinho."
+        )
+
+    if ignorados:
+        messages.warning(
+            request,
+            f"{ignorados} item(ns) não foram adicionados por falta de estoque ou indisponibilidade."
+        )
+
+    return redirect("web:pedido_detail", pk=pedido.pk)
 
 @login_required
 def pedido_detail(request, pk):
