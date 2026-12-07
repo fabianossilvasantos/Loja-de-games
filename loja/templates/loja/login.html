@@ -22,5 +22,9 @@
     <input type="hidden" name="next" value="{{ next }}">
     <button type="submit" class="btn">Entrar</button>
   </form>
+    <p class="subtitulo">
+    Não tem conta?
+    <a class="btn" href="{% url 'web:cadastro' %}">Criar conta</a>
+  </p>
 </div>
 {% endblock %}

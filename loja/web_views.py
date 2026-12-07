@@ -10,7 +10,8 @@ SESSAO padrao do Django (cookie). Por isso o @login_required, e nao uma
 permission_classes do DRF.
 """
 from decimal import Decimal
-
+from django.contrib.auth import login
+from django.contrib.auth.forms import UserCreationForm
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
@@ -255,7 +256,6 @@ def finalizar_compra(request):
             dados
         )
 
-    # POST: confirma e registra a compra.
     carrinho = obter_carrinho(request)
 
     if not carrinho:
@@ -280,7 +280,6 @@ def finalizar_compra(request):
 
         erros = []
 
-        # Verifica novamente o estoque antes de criar o pedido.
         for jogo_id, quantidade in carrinho.items():
 
             jogo = jogos_por_id.get(jogo_id)
@@ -304,13 +303,11 @@ def finalizar_compra(request):
 
             return redirect("web:carrinho")
 
-        # Cria o pedido para o usuário autenticado.
         pedido = Pedido.objects.create(
             cliente=request.user,
             status=Pedido.Status.AGUARDANDO
         )
 
-        # Cria os itens vinculados ao pedido.
         for jogo_id, quantidade in carrinho.items():
 
             jogo = jogos_por_id[jogo_id]
@@ -322,7 +319,6 @@ def finalizar_compra(request):
                 preco_praticado=jogo.preco
             )
 
-    # Só limpa o carrinho depois que a transação foi concluída.
     request.session["carrinho"] = {}
     request.session.modified = True
 
@@ -352,6 +348,7 @@ def jogo_detail(request, pk):
         pk=pk,
     )
     return render(request, "loja/jogo_detail.html", {"jogo": jogo})
+
 
 
 @login_required  # pagina protegida: pedido e dado do cliente, exige estar logado
@@ -468,9 +465,9 @@ def pedido_mudar_status(request, pk):
 
         anterior = pedido.status
         pedido.status = novo
-        pedido.save()  # <-- aqui o signal dispara: baixa ou devolve o estoque
+        pedido.save()  # <-- baixa ou devolve o estoque
 
-        # A mensagem so narra, para a tela, o que o signal acabou de fazer.
+        # A mensagem so narra, para a tela, o que o signal acabou de fazer
         if novo == Pedido.Status.PAGO:
             efeito = "o signal baixou o estoque"
         elif novo == Pedido.Status.CANCELADO and anterior in (
@@ -487,3 +484,21 @@ def pedido_mudar_status(request, pk):
         )
 
     return redirect("web:pedido_detail", pk=pedido.pk)
+
+@require_http_methods(["GET", "POST"])
+def cadastro(request):
+
+    if request.user.is_authenticated:
+        return redirect("web:jogo_list")
+
+    if request.method == "POST":
+        form = UserCreationForm(request.POST)
+        if form.is_valid():
+            usuario = form.save()
+            login(request, usuario)  
+            messages.success(request, f"Conta criada! Bem-vindo(a), {usuario.username}.")
+            return redirect("web:jogo_list")
+    else:
+        form = UserCreationForm()
+
+    return render(request, "loja/cadastro.html", {"form": form})
