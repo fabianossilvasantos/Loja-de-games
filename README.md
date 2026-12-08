@@ -95,6 +95,21 @@ unset LOJA_SENHA_ADMINS LOJA_SENHA_CLIENTES
   aviso, e compradores que já existiam inativos ou com acesso de admin também geram aviso.
   No fim, um resumo mostra quantos foram criados, já existiam, promovidos e ignorados.
 
+### Catálogo inicial (opcional)
+
+Como o `db.sqlite3` não vai para o repositório, quem clona o projeto encontra a loja vazia.
+O comando `criar_catalogo` popula um catálogo de demonstração — gêneros, desenvolvedoras e
+jogos de exemplo — para ter o que mostrar na vitrine e testar a compra de ponta a ponta:
+
+```bash
+python manage.py criar_catalogo --demo
+```
+
+A flag `--demo` é obrigatória: sem ela o comando não grava nada e avisa. É uma trava para os
+dados de demonstração não entrarem num banco real por engano. Pode rodar de novo quantas vezes
+quiser — registros que já existem (comparados sem diferenciar maiúsculas) não são duplicados.
+No fim, um resumo mostra quantos foram criados, já existiam e ignorados.
+
 Rode o servidor:
 
 ```bash
@@ -379,14 +394,25 @@ prefixo `/loja/`:
 | Rota | Descrição |
 | --- | --- |
 | `/loja/` | Catálogo de jogos (público) |
-| `/loja/jogos/{id}/` | Detalhe de um jogo |
+| `/loja/jogos/{id}/` | Detalhe de um jogo, com botão **Comprar** |
+| `/loja/carrinho/` | Carrinho de compras (sessão; funciona deslogado) |
+| `/loja/carrinho/finalizar/` | Confirma a compra e gera o pedido (exige login) |
 | `/loja/pedidos/` | Lista de pedidos (exige login) |
 | `/loja/pedidos/{id}/` | Detalhe do pedido, com mudança de status |
+| `/loja/cadastro/` | Cria uma conta de cliente |
 | `/loja/login/` · `/loja/logout/` | Entrar e sair (sessão) |
 
 Ao contrário da API (que usa JWT), a interface usa **login de sessão** do Django. Mudar o
 status de um pedido pela tela dispara o mesmo signal de estoque — e também recusa o
 pagamento sem estoque.
+
+**Carrinho e compra.** O cliente navega pelo catálogo e adiciona jogos ao carrinho pelo botão
+**Comprar**, ajustando as quantidades com os botões `+` / `−`. O carrinho vive na **sessão** e
+funciona sem login — o login só é exigido ao **finalizar a compra**. Ao confirmar, o pedido
+nasce `aguardando` com o preço de cada item **congelado** pelo servidor (a mesma regra de
+mercado da API); o pagamento continua sendo um passo posterior, feito pela tela do pedido. A
+disponibilidade de estoque é conferida ao finalizar e novamente no pagamento. Quem ainda não
+tem conta pode criá-la em `/loja/cadastro/`.
 
 ## Regras de negócio
 
@@ -456,7 +482,7 @@ Loja-de-games/
 │   ├── templates/loja/      # páginas HTML da interface
 │   ├── static/loja/         # CSS da interface
 │   ├── signals.py           # baixa e devolução de estoque
-│   ├── management/commands/ # comando criar_usuarios
+│   ├── management/commands/ # comandos criar_usuarios e criar_catalogo
 │   ├── admin.py
 │   ├── tests.py
 │   ├── tests_usuarios.py    # testes do criar_usuarios
@@ -475,9 +501,9 @@ As mensagens de commit seguem o padrão Conventional Commits, documentado em
 
 ## Limitações conhecidas
 
-- **Estoque e preço só são garantidos pela API.** Ao criar pedido pela API, o servidor
-  congela o preço e recusa pagamento sem estoque. Pelo admin/ORM, o `preco_praticado` ainda
-  é digitado à mão e não há validação de estoque.
+- **Estoque e preço só são garantidos pela API e pela interface.** Ao criar pedido pela API
+  ou pelo carrinho da interface, o servidor congela o preço e recusa pagamento sem estoque.
+  Pelo admin/ORM, o `preco_praticado` ainda é digitado à mão e não há validação de estoque.
 - **Permissão de acesso é por autenticação, não por dono.** Qualquer usuário autenticado
   acessa todos os pedidos, inclusive os de outros clientes.
 - **Sem paginação.** As listagens devolvem todos os registros de uma vez.
