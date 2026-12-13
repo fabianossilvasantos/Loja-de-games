@@ -1,8 +1,6 @@
 from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
-
 from .models import Pedido
-
 
 @receiver(pre_save, sender=Pedido) #definir o sinal que será disparado antes de salvar um pedido
 def guardar_status_anterior(sender, instance, **kwargs):

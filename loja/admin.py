@@ -4,8 +4,7 @@ from .models import Desenvolvedora, Genero, ItemPedido, Jogo, Pedido, PerfilClie
 class ItemPedidoInline(admin.TabularInline):
     model = ItemPedido
     extra = 1
-
-
+    readonly_fields = ("preco_praticado",)
 
 @admin.register(Jogo)
 class JogoAdmin(admin.ModelAdmin):

@@ -11,6 +11,7 @@ class Genero(models.Model):
         return self.nome
 
 
+
 class Desenvolvedora(models.Model):
     nome = models.CharField(max_length=100)
     pais = models.CharField(max_length=50)
@@ -139,8 +140,13 @@ class ItemPedido(models.Model):
     # preco congelado no momento da compra: o jogo pode mudar
     # de preco depois, este valor nunca muda
     preco_praticado = models.DecimalField(max_digits=8, decimal_places=2)
-
     
+    def save(self, *args, **kwargs):
+        # Congela o preco na criacao se ninguem informou: vale para API,
+        # carrinho, admin e ORM. Nunca sobrescreve um preco ja gravado.
+        if self.preco_praticado is None:
+            self.preco_praticado = self.jogo.preco
+        super().save(*args, **kwargs)    
     
     def __str__(self):
         return f"{self.quantidade}x {self.jogo.titulo}"

@@ -54,7 +54,15 @@ class PedidoViewSet(viewsets.ModelViewSet): # ModelViewSet é uma classe que já
     queryset = Pedido.objects.select_related("cliente").prefetch_related("itens__jogo")
     serializer_class = PedidoSerializer
     permission_classes = [IsAuthenticated] # só usuários logados veem pedidos
-    
+
+    def get_queryset(self):
+            # Cada cliente so enxerga os proprios pedidos; o admin enxerga todos.
+            # Pedido de outra pessoa devolve 404 (nem confirma que ele existe).
+            qs = super().get_queryset()
+            if self.request.user.is_staff:
+                return qs
+            return qs.filter(cliente=self.request.user)
+        
     def perform_create(self, serializer):
         # Mercado: o dono e sempre que esta logado(nunca do corpo da requisição )
         # Os medidos iniciam como aguardado e paga um por vez
