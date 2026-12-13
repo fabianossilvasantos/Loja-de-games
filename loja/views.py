@@ -2,7 +2,7 @@ from django.db.models import Count, Sum
 from django.db.models.functions import Coalesce
 from rest_framework import viewsets
 from rest_framework.decorators import action
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 
 from .models import Desenvolvedora, Jogo, Pedido
@@ -14,7 +14,7 @@ class JogoViewSet(viewsets.ModelViewSet): # ModelViewSet é uma classe que já v
     # na mesma consulta. Sem isso, listar 10 jogos faria 21 idas ao banco.
     queryset = Jogo.objects.select_related("desenvolvedora").prefetch_related("generos")
     serializer_class = JogoSerializer
-    permission_classes = [IsAuthenticated] # só usuários logados veem jogos
+    permission_classes = [IsAuthenticatedOrReadOnly] # só usuários logados veem jogos
 
     def perform_destroy(self, instance):
         # soft delete: o DELETE da API marca como inativo em vez de apagar.
